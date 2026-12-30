@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "codex_theme": {
+      "command": "node",
+      "args": ["./server/theme-server.cjs"],
+      "cwd": ".",
+      "env_vars": ["CODEX_THEME_HOME", "CODEX_THEME_ELECTRON", "CODEX_HOME", "LOCALAPPDATA", "USERPROFILE", "PATH"],
+      "startup_timeout_sec": 12,
+      "tool_timeout_sec": 30
+    }
+  }
+}

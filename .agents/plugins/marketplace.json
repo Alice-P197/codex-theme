@@ -1,0 +1,12 @@
+{
+  "name": "codex-theme",
+  "interface": { "displayName": "Codex 妆造" },
+  "plugins": [
+    {
+      "name": "codex-theme",
+      "source": { "source": "local", "path": "./plugins/codex-theme" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

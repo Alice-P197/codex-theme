@@ -1,0 +1,23 @@
+{
+  "name": "codex-theme",
+  "version": "0.1.0",
+  "description": "给 Codex 换主题与壁纸：《罗小黑战记》官方原画、古风青岚、极光夜航、鎏金落日，也支持本机图片。",
+  "author": { "name": "小黑喵工作室" },
+  "license": "MIT",
+  "keywords": ["theme", "wallpaper", "罗小黑战记", "古风", "主题", "壁纸"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Codex 妆造",
+    "shortDescription": "给 Codex 换主题与壁纸。",
+    "longDescription": "《罗小黑战记》官方原画、古风青岚、极光夜航、鎏金落日四套主题，也支持本机图片做壁纸。主题会同步到 Codex 原生界面配色；壁纸画层由插件自行管理，不常驻桌面。",
+    "developerName": "小黑喵工作室",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
+    "defaultPrompt": ["换成罗小黑战记主题", "换成古风主题", "把这张图设为壁纸"],
+    "brandColor": "#7DE3C0",
+    "screenshots": []
+  }
+}
