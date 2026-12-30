@@ -67,7 +67,7 @@ function findElectron() {
 }
 function startHelper() {
   if (isRunning()) return true;
-  const electron = findElectron(); const p = spawn(electron, [HELPER_DIR, '--parent-pid', String(process.pid)], { detached: true, stdio: 'ignore', windowsHide: false, env: { ...process.env, CODEX_THEME_HOME: HOME } }); p.unref(); return true;
+  const electron = findElectron(); const p = spawn(electron, [HELPER_DIR], { detached: true, stdio: 'ignore', windowsHide: false, env: { ...process.env, CODEX_THEME_HOME: HOME } }); p.unref(); return true;
 }
 function stopHelper() { try { const pid = parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10); if (pid) process.kill(pid); } catch {} try { fs.unlinkSync(PID_FILE); } catch {} }
 function copyWallpaper(src) {
@@ -131,4 +131,3 @@ function handle(msg) {
 let buf = ''; process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => { buf += chunk; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line) continue; try { handle(JSON.parse(line)); } catch {} } });
 process.stdin.on('end', () => process.exit(0));
-process.on('exit', () => { try { stopHelper(); } catch {} });
