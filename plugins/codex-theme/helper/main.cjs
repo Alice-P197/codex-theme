@@ -46,31 +46,28 @@ function startBridge() {
   bridge.stderr.setEncoding('utf8'); bridge.stderr.on('data', d => { const s = String(d).trim(); if (s) log('bridge err', s.slice(0, 300)); });
   bridge.on('exit', code => { bridge = null; if (!quitting) setTimeout(startBridge, 1800); });
 }
-function overlapArea(a, b) { const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)); const h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)); return w * h; }
-function shouldShow() {
-  if (!state.enabled) return false;
-  const fg = frame.foregroundHwnd, fpid = frame.foregroundPid, fcls = frame.foregroundClass || '';
-  // Codex itself (or one of its dialogs / popups) is active: always show.
-  if (frame.windows.some(w => Number(w.hwnd) === fg)) return true;
-  if (fpid && frame.windows.some(w => Number(w.pid) === fpid) && /Chrome_WidgetWin/i.test(fcls)) return true;
-  const fr = frame.foregroundRect || { x: 0, y: 0, w: 0, h: 0 };
-  // Another app on another monitor does not cover Codex: keep the wallpaper steady instead of blinking off.
-  for (const w of frame.windows) {
-    if (!w.visible || w.iconic) continue;
-    if (!fr.w || !fr.h) return true;
-    const area = overlapArea(fr, { x: Number(w.x), y: Number(w.y), w: Number(w.w), h: Number(w.h) });
-    const ratio = area / Math.max(1, Number(w.w) * Number(w.h));
-    if (ratio < 0.06) return true;
+function shouldShow() { return !!state.enabled; }
+function writeZOrder() {
+  const map = {};
+  for (const [hwnd, ov] of overlays.entries()) {
+    if (!ov || ov.isDestroyed()) continue;
+    try { const buf = ov.getNativeWindowHandle(); const handle = buf.length >= 8 ? Number(buf.readBigUInt64LE(0)) : buf.readUInt32LE(0); if (handle > 0) map[String(hwnd)] = { overlay: handle }; } catch {}
   }
-  return false;
+  try { fs.writeFileSync(path.join(HOME, 'zorder.json'), JSON.stringify(map), 'utf8'); } catch {}
 }
 function makeOverlay(rec) {
-  const win = new BrowserWindow({ x: rec.x, y: rec.y, width: Math.max(1, rec.w), height: Math.max(1, rec.h), frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, roundedCorners: false, webPreferences: { preload: path.join(APP_DIR, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
-  try { win.setIgnoreMouseEvents(true, { forward: false }); win.setAlwaysOnTop(true, 'screen-saver'); win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+  const hwnd = Number(rec.hwnd);
+  const win = new BrowserWindow({ x: rec.x, y: rec.y, width: Math.max(1, rec.w), height: Math.max(1, rec.h), frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: false, skipTaskbar: true, focusable: false, show: false, roundedCorners: false, webPreferences: { preload: path.join(APP_DIR, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  try { win.setIgnoreMouseEvents(true, { forward: false }); win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
   win.loadFile(path.join(APP_DIR, 'overlay.html'));
   win.webContents.on('did-finish-load', () => { try { win.webContents.send('theme:state', viewState()); } catch {} updateOverlays(); });
-  overlays.set(Number(rec.hwnd), win); log('overlay create', rec.hwnd, rec.x, rec.y, rec.w, rec.h); return win;
+  win.on('closed', () => { overlays.delete(hwnd); writeZOrder(); });
+  overlays.set(hwnd, win);
+  writeZOrder();
+  log('overlay create', rec.hwnd, rec.x, rec.y, rec.w, rec.h); return win;
 }
+let zWriteTimer = null;
+function scheduleZWrite() { if (zWriteTimer) return; zWriteTimer = setTimeout(() => { zWriteTimer = null; writeZOrder(); }, 30); }
 function updateOverlays() {
   const show = shouldShow(), seen = new Set();
   for (const rec of frame.windows) {
@@ -80,12 +77,19 @@ function updateOverlays() {
     let cur = null; try { cur = ov.getBounds(); } catch {}
     if (!cur || cur.x !== b.x || cur.y !== b.y || cur.width !== b.width || cur.height !== b.height) { try { ov.setBounds(b); } catch {} }
     const visibleNow = show && rec.visible && !rec.iconic;
-    if (visibleNow) { if (!ov.isVisible()) { try { ov.showInactive(); } catch {} log('overlay show', hwnd); } try { ov.setAlwaysOnTop(true, 'screen-saver'); } catch {} }
+    if (visibleNow) { if (!ov.isVisible()) { try { ov.showInactive(); } catch {} log('overlay show', hwnd); } }
     else if (ov.isVisible()) { try { ov.hide(); } catch {} log('overlay hide', hwnd); }
   }
-  for (const [hwnd, ov] of [...overlays.entries()]) if (!seen.has(hwnd)) { try { ov.destroy(); } catch {} overlays.delete(hwnd); }
+  let changed = false;
+  for (const [hwnd, ov] of [...overlays.entries()]) if (!seen.has(hwnd)) { try { ov.destroy(); } catch {} overlays.delete(hwnd); changed = true; }
+  if (changed) scheduleZWrite();
 }
-function checkParent() { if (!parentPid) return; try { process.kill(parentPid, 0); } catch { quitting = true; app.quit(); } }
+let hadWindows = false, noWindowsSince = 0;
+function checkParent() {
+  if (parentPid) { try { process.kill(parentPid, 0); } catch { quitting = true; app.quit(); return; } }
+  if (frame.windows.length > 0) { hadWindows = true; noWindowsSince = 0; }
+  else if (hadWindows) { if (!noWindowsSince) noWindowsSince = Date.now(); if (Date.now() - noWindowsSince > 20000) { quitting = true; app.quit(); } }
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
