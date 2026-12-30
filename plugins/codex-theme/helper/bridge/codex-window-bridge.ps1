@@ -22,6 +22,9 @@ public static class StudioWin {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll", EntryPoint="GetWindowLongPtr")] static extern IntPtr GetWindowLongPtr(IntPtr h, int idx);
   struct RECT { public int L, T, R, B; }
   public static void DpiAware() { try { SetProcessDPIAware(); } catch {} }
   public static StudioWinSnap Get(long hwnd) {
@@ -45,6 +48,14 @@ public static class StudioWin {
   public static uint PidOf(long hwnd) { uint pid = 0; GetWindowThreadProcessId((IntPtr)hwnd, out pid); return pid; }
   public static string ClassOf(long hwnd) { StringBuilder sb = new StringBuilder(256); GetClassName((IntPtr)hwnd, sb, sb.Capacity); return sb.ToString(); }
   public static int[] RectOf(long hwnd) { IntPtr h = (IntPtr)hwnd; RECT r; if (!GetWindowRect(h, out r)) return new int[] { 0, 0, 0, 0 }; return new int[] { r.L, r.T, r.R - r.L, r.B - r.T }; }
+  public static bool IsTopMost(long hwnd) { long ex = GetWindowLongPtr((IntPtr)hwnd, -20).ToInt64(); return (ex & 8) != 0; }
+  public static void MakeTopMost(long overlayHwnd) { if (IsTopMost(overlayHwnd)) return; SetWindowPos((IntPtr)overlayHwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
+  public static void PlaceDirectlyAbove(long codexHwnd, long overlayHwnd) {
+    IntPtr c = (IntPtr)codexHwnd, o = (IntPtr)overlayHwnd;
+    IntPtr prev = GetWindow(c, 3);
+    if (prev == o) return;
+    SetWindowPos(o, prev, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+  }
 }
 "@
 [StudioWin]::DpiAware()
@@ -103,6 +114,23 @@ while ($true) {
     $frame = [ordered]@{ type = 'frame'; t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); foregroundHwnd = [int64]$fg; foregroundPid = $fpid; foregroundClass = $fcls; foregroundX = $fx; foregroundY = $fy; foregroundW = $fw; foregroundH = $fh; windows = @($wins) }
     $js = $frame | ConvertTo-Json -Compress -Depth 5
     if ($js -ne $lastFrame) { Send-Json $frame; $lastFrame = $js }
+    try {
+      $zpath = Join-Path (Split-Path -Parent $SettingsPath) 'zorder.json'
+      if (Test-Path -LiteralPath $zpath) {
+        $ztxt = [IO.File]::ReadAllText($zpath, [Text.Encoding]::UTF8)
+        if ($ztxt.Trim()) {
+          $zmap = $ztxt | ConvertFrom-Json
+          foreach ($prop in $zmap.PSObject.Properties) {
+            $codexH = [int64]$prop.Name; $ovH = [int64]$prop.Value.overlay
+            if ($codexH -le 0 -or $ovH -le 0) { continue }
+            $cw = $wins | Where-Object { [int64]$_.hwnd -eq $codexH } | Select-Object -First 1
+            if ($null -eq $cw -or -not $cw.visible) { continue }
+            $isCodexActive = ($fg -eq [IntPtr]$codexH) -or ($fpid -eq [int]$cw.pid -and $fcls -match 'Chrome_WidgetWin')
+            if ($isCodexActive) { [StudioWin]::MakeTopMost($ovH) } else { [StudioWin]::PlaceDirectlyAbove($codexH, $ovH) }
+          }
+        }
+      }
+    } catch {}
 
     if (($now - $lastSettingsCheck).TotalMilliseconds -gt 450) {
       $lastSettingsCheck = $now
