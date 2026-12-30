@@ -13,7 +13,7 @@
 
 也支持把本机图片设为壁纸，并调整壁纸强度、暗部遮罩和飘叶/微尘动效。
 
-> 版权说明：`assets/wallpapers/luoxiaohei.jpg` 与图标来自《罗小黑战记》官方原画/原画裁切，版权归原权利方所有。本仓库默认作为**私有仓库**保存，仅供仓库所有者本机个人美化；公开分发或商用前请替换为有权的素材或取得授权。详见 `plugins/codex-theme/assets/CREDITS.md`。
+> 版权与公开说明：`assets/wallpapers/luoxiaohei.jpg` 与图标来自《罗小黑战记》官方原画/原画裁切，版权归原权利方所有，本仓库不主张对其拥有版权。本仓库现已按仓库所有者要求设为公开，仅作 Codex 主题展示；如权利人提出要求，会立即移除或替换相关素材。商用或再分发请使用有授权的素材。详见 `plugins/codex-theme/assets/CREDITS.md`。
 
 ## 安装
 
